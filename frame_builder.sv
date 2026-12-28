@@ -15,7 +15,14 @@ module frame_builder (
     output logic       m_eof
 );
 
-    typedef enum logic {FILL, SEND} state_t;
+    typedef enum logic [2:0] {
+        FILL,
+        TYPE,
+        SEQ,
+        CREDIT,
+        LEN
+    } state_t;
+    
     state_t state, next_state;
 
     logic s_fire;
@@ -33,16 +40,33 @@ module frame_builder (
         next_state = state;
 
         case (state)
-            FILL: next_state = s_fire && s_last? SEND : FILL;
-            SEND: next_state = FILL; // temp stub
+            FILL:    next_state = s_fire && s_last? TYPE : FILL;
+            TYPE:    next_state = SEQ; 
+            SEQ:     next_state = CREDIT; 
+            CREDIT:  next_state = LEN; 
+            LEN:     next_state = FILL;
+            default: next_state = FILL;
         endcase
     end
 
     assign s_ready = (state == FILL);
-    assign m_data  = '0;
-    assign m_valid = 1'b0;
-    assign m_sof   = 1'b0;
-    assign m_eof   = 1'b0; 
+    assign m_valid = (state == TYPE || state == SEQ || state == CREDIT || state == LEN);
+    assign m_sof   = (state == TYPE);
+    assign m_eof   = 1'b0;  
+
+    always_comb begin
+        m_data = '0;
+
+        case (state)
+            TYPE:    m_data = 8'h01;
+            SEQ:     m_data = seq_q;
+            CREDIT:  m_data = '0;
+            LEN:     m_data = {1'b0, len};
+            default: ;
+        endcase
+    end
+
+    // FILL FRAME
 
     logic [7:0] buffer [0:63];
     logic [6:0] wr_cnt; // 7 bits to count to 64
