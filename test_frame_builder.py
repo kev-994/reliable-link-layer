@@ -36,11 +36,18 @@ async def test_length(dut):
     cocotb.start_soon(Clock(dut.clk, 10, 'ns').start())
     await reset(dut)
 
-    await send_packet(dut, [1], 1)
+    for n in [1, 3, 64]:
+        data = [(i + n) % 256 for i in range(n)]
 
-    assert (dut.len.value == 1)
-    assert (dut.seq_q.value == 1)
-    assert (dut.wr_cnt.value == 0)
+        await send_packet(dut, data, n)
+
+        assert (dut.len.value == n)
+        assert (dut.seq_q.value == n)
+        assert (dut.wr_cnt.value == 0)
+        for i in range(n):
+            assert (dut.buffer[i].value == data[i])
+
+        await FallingEdge(dut.clk)
         
     
 
