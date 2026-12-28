@@ -24,7 +24,7 @@ async def send_packet(dut, data, seq):
         
         dut.s_last.value = (i == len(data) - 1)
             
-        assert (dut.s_ready.value) 
+        assert dut.s_ready.value
 
         await RisingEdge(dut.clk)  # the byte transfers here
         await FallingEdge(dut.clk) # now safe to change inputs
@@ -41,13 +41,23 @@ async def test_length(dut):
 
         await send_packet(dut, data, n)
 
-        assert (dut.len.value == n)
-        assert (dut.seq_q.value == n)
-        assert (dut.wr_cnt.value == 0)
+        assert dut.len.value == n
+        assert dut.seq_q.value == n
+        assert dut.wr_cnt.value == 0
         for i in range(n):
             assert (dut.buffer[i].value == data[i])
 
-        await FallingEdge(dut.clk)
+        for i, byte in enumerate([1, n, 0, n]): # expected bytes being sent
+            assert dut.m_valid.value
+            assert dut.m_data.value == byte
+            assert dut.m_sof.value == (i == 0)
+
+            await FallingEdge(dut.clk)
+
+        # now should be back in FILL
+        assert dut.s_ready.valu
+        assert dut.m_valid.value == 0
+                
         
     
 
