@@ -32,7 +32,7 @@ async def send_packet(dut, data, seq):
     dut.s_valid.value = 0
 
 @cocotb.test()
-async def test_length(dut):
+async def test_frame_builder  (dut):
     cocotb.start_soon(Clock(dut.clk, 10, 'ns').start())
     await reset(dut)
 
@@ -54,8 +54,13 @@ async def test_length(dut):
 
             await FallingEdge(dut.clk)
 
+        for i in range(len(data)): # payload data should match data loaded to buffer
+            assert dut.m_data.value == data[i]
+
+            await FallingEdge(dut.clk)
+
         # now should be back in FILL
-        assert dut.s_ready.valu
+        assert dut.s_ready.value
         assert dut.m_valid.value == 0
                 
         
