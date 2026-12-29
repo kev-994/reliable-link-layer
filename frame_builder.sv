@@ -26,8 +26,9 @@ module frame_builder (
     
     state_t state, next_state;
 
-    logic s_fire;
+    logic s_fire, m_fire;
     assign s_fire = s_ready && s_valid;
+    assign m_fire = m_ready && m_valid;
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -44,11 +45,11 @@ module frame_builder (
 
         case (state)
             FILL:    next_state = s_fire && s_last? TYPE : FILL;
-            TYPE:    next_state = SEQ; 
-            SEQ:     next_state = CREDIT; 
-            CREDIT:  next_state = LEN; 
-            LEN:     next_state = PAYLOAD;
-            PAYLOAD: next_state = (rd_cnt + 7'd1 == len) ? FILL : PAYLOAD;
+            TYPE:    next_state = m_fire ? SEQ : TYPE; 
+            SEQ:     next_state = m_fire ? CREDIT : SEQ; 
+            CREDIT:  next_state = m_fire ? LEN : CREDIT; 
+            LEN:     next_state = m_fire ? PAYLOAD : LEN;
+            PAYLOAD: next_state = m_fire && (rd_cnt + 7'd1 == len) ? FILL : PAYLOAD;
             default: next_state = FILL;
         endcase
     end
@@ -59,7 +60,7 @@ module frame_builder (
     assign m_valid = (state == TYPE || state == SEQ || state == CREDIT ||
                       state == LEN  || state == PAYLOAD);
     assign m_sof   = (state == TYPE);
-    assign m_eof   = 1'b0;  
+    assign m_eof   = 1'b0;
 
     always_comb begin
         m_data = '0;
@@ -80,7 +81,11 @@ module frame_builder (
 
     always_ff @(posedge clk) begin
         if (state == PAYLOAD) begin
-            rd_cnt <= rd_cnt + 7'd1;
+            if (m_fire) begin
+                rd_cnt <= rd_cnt + 7'd1;
+            end else begin
+                rd_cnt <= rd_cnt;
+            end
         end else begin
             rd_cnt <= '0;
         end
