@@ -20,7 +20,8 @@ module frame_builder (
         TYPE,
         SEQ,
         CREDIT,
-        LEN
+        LEN,
+        PAYLOAD
     } state_t;
     
     state_t state, next_state;
@@ -36,6 +37,8 @@ module frame_builder (
         end
     end
 
+    // STATE TRANSITION LOGIC
+
     always_comb begin
         next_state = state;
 
@@ -44,13 +47,17 @@ module frame_builder (
             TYPE:    next_state = SEQ; 
             SEQ:     next_state = CREDIT; 
             CREDIT:  next_state = LEN; 
-            LEN:     next_state = FILL;
+            LEN:     next_state = PAYLOAD;
+            PAYLOAD: next_state = (rd_cnt + 7'd1 == len) ? FILL : PAYLOAD;
             default: next_state = FILL;
         endcase
     end
 
+    // DRIVE SIGNALS
+
     assign s_ready = (state == FILL);
-    assign m_valid = (state == TYPE || state == SEQ || state == CREDIT || state == LEN);
+    assign m_valid = (state == TYPE || state == SEQ || state == CREDIT ||
+                      state == LEN  || state == PAYLOAD);
     assign m_sof   = (state == TYPE);
     assign m_eof   = 1'b0;  
 
@@ -62,11 +69,24 @@ module frame_builder (
             SEQ:     m_data = seq_q;
             CREDIT:  m_data = '0;
             LEN:     m_data = {1'b0, len};
+            PAYLOAD: m_data = buffer[rd_cnt[5:0]];
             default: ;
         endcase
     end
 
-    // FILL FRAME
+    // DEAL WITH PAYLOAD, DATA FROM BUFFER
+
+    logic [6:0] rd_cnt;
+
+    always_ff @(posedge clk) begin
+        if (state == PAYLOAD) begin
+            rd_cnt <= rd_cnt + 7'd1;
+        end else begin
+            rd_cnt <= '0;
+        end
+    end
+
+    // FILL FRAME TO BE SENT
 
     logic [7:0] buffer [0:63];
     logic [6:0] wr_cnt; // 7 bits to count to 64
