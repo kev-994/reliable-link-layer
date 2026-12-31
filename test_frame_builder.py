@@ -36,21 +36,32 @@ async def test_frame_builder(dut):
     cocotb.start_soon(Clock(dut.clk, 10, 'ns').start())
     await reset(dut)
 
-    for n in [1, 3, 64]:
+    for n in [64, 1, 65, 2, 200, 3, 300, 4]:
         data = [(i + n) % 256 for i in range(n)]
 
-        await send_packet(dut, data, n)
+        await send_packet(dut, data, n % 256)
 
-        assert dut.len.value == n
-        assert dut.seq_q.value == n
+        if n <= 64:
+            assert dut.len.value == n
+        assert dut.seq_q.value == n % 256
         assert dut.wr_cnt.value == 0
-        for i in range(n):
-            assert (dut.buffer[i].value == data[i])
+        
+        if n <= 64:
+            for i in range(n):
+                    assert (dut.buffer[i].value == data[i])
+
+        if n > 64: # these packets should be discarded
+            for _ in range (3): 
+                assert dut.m_valid.value == 0
+                assert dut.s_ready.value
+
+                await FallingEdge(dut.clk)
+            continue
 
         for i, byte in enumerate([1, n, 0, n]): # expected bytes being sent
             dut.m_ready.value = 0
 
-            for _ in range(3):
+            for _ in range(3): # backpressure handling, also repeated below
                 assert dut.m_valid.value
                 assert dut.m_data.value == byte
                 assert dut.m_sof.value == (i == 0)

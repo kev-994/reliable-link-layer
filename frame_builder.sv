@@ -44,7 +44,7 @@ module frame_builder (
         next_state = state;
 
         case (state)
-            FILL:    next_state = s_fire && s_last? TYPE : FILL;
+            FILL:    next_state = s_fire && s_last && !oversized? TYPE : FILL;
             TYPE:    next_state = m_fire ? SEQ : TYPE; 
             SEQ:     next_state = m_fire ? CREDIT : SEQ; 
             CREDIT:  next_state = m_fire ? LEN : CREDIT; 
@@ -77,15 +77,13 @@ module frame_builder (
 
     // DEAL WITH PAYLOAD, DATA FROM BUFFER
 
-    logic [6:0] rd_cnt;
+    logic [6:0] rd_cnt; // doesn't need to be 8 bits as packets bigger than 64 bytes are discarded
 
     always_ff @(posedge clk) begin
         if (state == PAYLOAD) begin
             if (m_fire) begin
                 rd_cnt <= rd_cnt + 7'd1;
-            end else begin
-                rd_cnt <= rd_cnt;
-            end
+            end 
         end else begin
             rd_cnt <= '0;
         end
@@ -97,10 +95,13 @@ module frame_builder (
     logic [6:0] wr_cnt; // 7 bits to count to 64
     logic [6:0] len;
     logic [7:0] seq_q;
+    logic       oversized;
 
     always_ff @(posedge clk) begin
         if (s_fire) buffer[wr_cnt[5:0]] <= s_data;
     end
+
+    assign oversized = wr_cnt[6]; // packet is bigger than 64 bytes
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -111,9 +112,11 @@ module frame_builder (
             if (s_last) begin
                 len    <= wr_cnt + 7'd1;
                 seq_q  <= seq; 
-                wr_cnt <= '0;
+                wr_cnt <= '0;           
             end else begin
-                wr_cnt <= wr_cnt + 7'd1;
+                if (!oversized) begin
+                    wr_cnt <= 7'd1; 
+                end
             end
         end
     end
